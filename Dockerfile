@@ -3,7 +3,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-ENV DATA_DIR=/data
+ARG GIT_SHA=dev
+ARG BUILD_DATE=
+ARG APP_VERSION=
+ENV DATA_DIR=/data GIT_SHA=$GIT_SHA BUILD_DATE=$BUILD_DATE APP_VERSION=$APP_VERSION
 VOLUME /data
 EXPOSE 5000
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "-w", "2", "app:app"]
+CMD ["gunicorn", "--preload", "-b", "0.0.0.0:5000", "-w", "2", "wsgi:app"]

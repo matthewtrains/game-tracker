@@ -32,6 +32,7 @@ dialog::backdrop{background:#000a}
 .empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:60px}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
 a{color:var(--ac)}
+.upd{background:var(--warn);color:#000;border-radius:6px;padding:1px 8px;margin-left:6px;font-weight:600}
 </style></head><body>
 {% if demo %}<div id="demo">DEMO MODE: fictional games, nothing here is saved to your real library. Remove DEMO_MODE to switch back.</div>{% endif %}
 <header>
@@ -43,7 +44,7 @@ a{color:var(--ac)}
 <button onclick="openAdd()">+ Add game</button>
 </header>
 <main id="grid"></main>
-<footer>Game data from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a></footer>
+<footer>Game data from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · <span id="ver">version ...</span></footer>
 
 <dialog id="dlg">
 <div class="row"><input id="q" style="flex:1" placeholder="Search RAWG (e.g. Hollow Knight)" onkeydown="if(event.key==='Enter')doSearch()">
@@ -74,6 +75,13 @@ const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;","
 async function api(u,m="GET",b){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
 async function load(){[games,events]=await Promise.all([api("/api/games"),api("/api/events")]);render()}
+async function loadVersion(){
+ try{const v=await api("/api/version");
+  let t="version "+esc(v.version&&v.version!=="main"?v.version+" ":"")+"("+esc(v.sha)+")"+(v.built?" built "+esc(v.built):"");
+  if(v.update_available)t+=`<span class="upd" title="Pull the latest image and restart the app">Update available: ${esc(v.latest)}</span>`;
+  $("ver").innerHTML=t}
+ catch(e){$("ver").textContent="version unknown"}
+}
 function render(){
  const f=$("filter").value.toLowerCase();
  $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join(" ");
@@ -159,5 +167,5 @@ async function saveEvent(){
  if(editingEvent)await api("/api/events/"+editingEvent,"PATCH",b);else await api("/api/events","POST",b);
  evd.close();load()}
 const dlg=$("dlg"),edit=$("edit"),evd=$("evd");
-load();
+load();loadVersion();
 </script></body></html>
