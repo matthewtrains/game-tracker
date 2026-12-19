@@ -4,6 +4,8 @@ import requests
 from flask import Flask, jsonify, request, render_template, send_from_directory, abort, Response
 import demo_art
 import hltb
+import prices
+from collections import Counter
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 COVER_DIR = os.path.join(DATA_DIR, "covers")
@@ -17,27 +19,27 @@ os.makedirs(COVER_DIR, exist_ok=True)
 
 app = Flask(__name__)
 
-# Fictional games for demo mode. All names, scores and times are made up.
+# Fictional games for demo mode. All names, scores, prices and times are made up.
 DEMO_GAMES = [
     dict(rawg_id=900001, title="Starfall Odyssey", released="2025-03-14", metacritic=88,
          platforms="PC, PlayStation 5, Xbox Series S/X", genres="RPG, Science Fiction",
-         hltb=(38, 62, 95),
+         hltb=(38, 62, 95), base=59.99,
          description="Captain a salvage ship across a dying galaxy. Trade with rival crews, upgrade your hull with scavenged parts, and uncover the secret behind the falling stars. Features a 40-hour campaign and drop-in co-op. (Fictional demo game.)"),
     dict(rawg_id=900002, title="Hollow Lantern", released="2024-09-05", metacritic=81,
          platforms="PC, Nintendo Switch", genres="Metroidvania, Indie",
-         hltb=(12, 17, 24),
+         hltb=(12, 17, 24), base=29.99,
          description="Explore a flooded cave city with a lantern that reveals hidden paths and banishes the shadows that guard them. Hand-painted art, tight platforming, and 12 optional boss fights. (Fictional demo game.)"),
     dict(rawg_id=900003, title="Chrono Drift GP", released="2027-02-20", metacritic=None,
          platforms="PlayStation 5, PC", genres="Racing, Arcade",
-         hltb=(8, 10, 15),
+         hltb=(8, 10, 15), base=69.99,
          description="Arcade racing where every lap rewinds time so you can race your own ghost. 24 tracks, a split-second rewind mechanic, and online time-attack leaderboards. (Fictional demo game.)"),
     dict(rawg_id=900004, title="Ember Kingdoms", released="2027-09-30", metacritic=None,
          platforms="PC, PlayStation 5", genres="Strategy, Fantasy",
-         hltb=(25, 40, 70),
+         hltb=(25, 40, 70), base=49.99,
          description="Rebuild a ruined realm one fire-lit settlement at a time. Balance food, morale and defense across five seasons while rival lords test your walls. (Fictional demo game.)"),
     dict(rawg_id=900005, title="Neon Harbor", released="2023-11-10", metacritic=79,
          platforms="PC, Xbox Series S/X", genres="Adventure, Cyberpunk",
-         hltb=(9, 12, 16),
+         hltb=(9, 12, 16), base=39.99,
          description="A rainy detective story set in a floating port city. Interview witnesses, follow neon trails, and decide who to trust before the tide turns. (Fictional demo game.)"),
 ]
 DEMO_SESSIONS = {
@@ -48,6 +50,7 @@ DEMO_SESSIONS = {
 NEW_COLS = {
     "event_id": "INTEGER", "hltb_id": "INTEGER", "hltb_name": "TEXT", "hltb_main": "REAL",
     "hltb_extra": "REAL", "hltb_completionist": "REAL", "hltb_checked": "TEXT", "rawg_playtime": "REAL",
+    "base_price": "REAL", "base_price_checked": "TEXT",
 }
 
 
@@ -110,12 +113,12 @@ def seed_demo(c):
                    ("Pixel Summer Showcase (demo)", "2027-06-06",
                     "Made-up event. Watch for release dates and trailers.")).lastrowid
     plan = [
-        (0, "playing", dict(platform="PC", started_at=ts)),
-        (1, "backlog", dict(platform="Nintendo Switch", priority=1)),
+        (0, "playing", dict(platform="PC", started_at=ts, price=44.99)),
+        (1, "backlog", dict(platform="Nintendo Switch", priority=1, price=14.99)),
         (2, "preorder", dict(platform="PlayStation 5", preorder_date="2027-02-20", price=69.99,
                              edition="Steelbook Edition")),
         (3, "wishlist", dict(event_id=ev, notes="Looked great in the trailer.")),
-        (4, "completed", dict(platform="PC", completed_at=ts)),
+        (4, "completed", dict(platform="PC", completed_at=ts, price=19.99)),
     ]
     for i, status, x in plan:
         g = DEMO_GAMES[i]
@@ -127,8 +130,8 @@ def seed_demo(c):
                          x.get("preorder_date"), x.get("price"), x.get("edition"), x.get("priority", 0),
                          x.get("notes"), ts, x.get("started_at"), x.get("completed_at"), x.get("event_id"))).lastrowid
         m, e, comp = g["hltb"]
-        c.execute("UPDATE games SET hltb_name=?,hltb_main=?,hltb_extra=?,hltb_completionist=?,hltb_checked=? WHERE id=?",
-                  (g["title"], m, e, comp, ts, gid))
+        c.execute("UPDATE games SET hltb_name=?,hltb_main=?,hltb_extra=?,hltb_completionist=?,hltb_checked=?,base_price=?,base_price_checked=? WHERE id=?",
+                  (g["title"], m, e, comp, ts, g["base"], ts, gid))
         for day, mins, note in DEMO_SESSIONS.get(i, []):
             c.execute("INSERT INTO sessions(game_id,played_on,minutes,note) VALUES(?,?,?,?)", (gid, day, mins, note))
 
@@ -194,7 +197,7 @@ def search():
         out = []
         for i, g in enumerate(DEMO_GAMES):
             if q.lower() in g["title"].lower():
-                out.append({**{k: v for k, v in g.items() if k != "hltb"}, "cover": demo_cover(g["title"], i)})
+                out.append({**{k: v for k, v in g.items() if k not in ("hltb", "base")}, "cover": demo_cover(g["title"], i)})
         return jsonify(out)
     if not RAWG_KEY:
         return jsonify(error="RAWG_API_KEY is not set. Add it to .env and restart the container, or add games manually."), 400
@@ -308,6 +311,71 @@ def refresh_hltb(gid):
     info = hltb.lookup(row["title"])
     save_hltb(gid, info)
     return jsonify(found=bool(info))
+
+
+@app.route("/api/games/<int:gid>/price", methods=["POST"])
+def lookup_price(gid):
+    with db() as c:
+        row = c.execute("SELECT title, base_price FROM games WHERE id=?", (gid,)).fetchone()
+    if not row:
+        abort(404)
+    if DEMO:
+        g = next((x for x in DEMO_GAMES if x["title"] == row["title"]), None)
+        if not g:
+            return jsonify(found=False)
+        return jsonify(found=True, name=g["title"], store="Demo store", currency="USD", base=g["base"], current=g["base"])
+    info = prices.lookup(row["title"])
+    if not info:
+        return jsonify(found=False)
+    if info["base"]:
+        with db() as c:
+            c.execute("UPDATE games SET base_price=?, base_price_checked=? WHERE id=?", (info["base"], now(), gid))
+    return jsonify(found=True, **info)
+
+
+@app.route("/api/stats")
+def stats():
+    with db() as c:
+        games = [dict(r) for r in c.execute("SELECT * FROM games")]
+        sess = [dict(r) for r in c.execute("SELECT game_id, played_on, minutes FROM sessions")]
+    played = {}
+    for x in sess:
+        played[x["game_id"]] = played.get(x["game_id"], 0) + x["minutes"]
+    by_status = Counter(g["status"] for g in games)
+    owned = [g for g in games if g["status"] in ("playing", "backlog", "completed")]
+    paid = [g["price"] for g in owned if g["price"]]
+    preorders = [g["price"] for g in games if g["status"] == "preorder" and g["price"]]
+    savings = sum(g["base_price"] - g["price"] for g in owned
+                  if g["price"] and g["base_price"] and g["base_price"] > g["price"])
+    backlog_minutes = 0
+    for g in games:
+        if g["status"] in ("backlog", "playing"):
+            hrs = g["hltb_main"] or g["rawg_playtime"]
+            if hrs:
+                backlog_minutes += max(0, hrs * 60 - played.get(g["id"], 0))
+    today = datetime.date.today()
+    cutoff = (today - datetime.timedelta(days=30)).isoformat()
+    last30 = sum(x["minutes"] for x in sess if (x["played_on"] or "") >= cutoff)
+    months = []
+    for i in range(5, -1, -1):
+        y, m = today.year, today.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        key = f"{y:04d}-{m:02d}"
+        months.append({"month": key, "minutes": sum(x["minutes"] for x in sess if (x["played_on"] or "").startswith(key))})
+    top = sorted((g for g in games if played.get(g["id"])), key=lambda g: -played[g["id"]])[:5]
+    top_played = [{"title": g["title"], "minutes": played[g["id"]], "price": g["price"],
+                   "per_hour": round(g["price"] / (played[g["id"]] / 60), 2) if g["price"] else None} for g in top]
+    platforms = Counter(g["platform"] for g in games if g["platform"])
+    genres = Counter(x.strip() for g in games for x in (g["genres"] or "").split(",") if x.strip())
+    return jsonify(
+        total=len(games), by_status=dict(by_status),
+        spent=round(sum(paid), 2), avg_paid=round(sum(paid) / len(paid), 2) if paid else 0,
+        priced_games=len(paid), preorder_total=round(sum(preorders), 2), savings=round(savings, 2),
+        total_minutes=sum(played.values()), last30_minutes=last30, backlog_minutes=int(backlog_minutes),
+        months=months, top_played=top_played,
+        platforms=platforms.most_common(6), genres=genres.most_common(6))
 
 
 @app.route("/api/games/<int:gid>/sessions")

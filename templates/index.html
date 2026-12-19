@@ -37,6 +37,11 @@ dialog h3{margin-top:0;font-size:22px}dialog h4{margin:26px 0 10px;font-size:17p
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:12px 0}
 .tile{background:#222632;border-radius:12px;padding:16px;text-align:center}.tile b{display:block;font-size:24px}.tile span{color:var(--mut);font-size:13.5px}
 .bar{height:12px;background:#222632;border-radius:8px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--ok)}
+.stats{grid-column:1/-1}.stats h4{margin:32px 0 10px;font-size:18px}
+.tiles4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.tiles4 .tile{background:var(--card);padding:22px 16px}.tiles4 .tile b{font-size:28px;margin-bottom:4px}
+.bl{display:grid;grid-template-columns:170px 1fr 80px;gap:14px;align-items:center;margin:10px 0}.bl .bar{margin:0}.bl b{text-align:right}
+.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{text-align:left;padding:10px 12px;border-bottom:1px solid #2f3544}.tbl th{color:var(--mut);font-weight:500}
 .ses{list-style:none;padding:0;margin:12px 0}.ses li{display:flex;gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #2f3544}.ses li .meta{flex:1}.ses button{min-height:36px;padding:4px 14px}
 .res{display:flex;gap:18px;padding:14px;border-radius:12px;align-items:center}.res:hover{background:#222632}
 .res img{width:150px;height:86px;object-fit:cover;border-radius:10px;background:#222}
@@ -45,7 +50,7 @@ dialog h3{margin-top:0;font-size:22px}dialog h4{margin:26px 0 10px;font-size:17p
 footer{text-align:center;color:var(--mut);font-size:13.5px;padding:32px}
 a{color:var(--ac)}
 .upd{background:var(--warn);color:#000;border-radius:8px;padding:4px 12px;margin-left:10px;font-weight:600}
-@media(max-width:600px){header{padding:14px 16px}main{padding:16px;gap:20px;grid-template-columns:1fr}.kv{grid-template-columns:110px 1fr}.tiles{grid-template-columns:1fr}}
+@media(max-width:600px){header{padding:14px 16px}main{padding:16px;gap:20px;grid-template-columns:1fr}.kv{grid-template-columns:110px 1fr}.tiles{grid-template-columns:1fr}.bl{grid-template-columns:100px 1fr 64px}}
 </style></head><body>
 {% if demo %}<div id="demo">DEMO MODE: fictional games, nothing here is saved to your real library. Remove DEMO_MODE to switch back.</div>{% endif %}
 <header>
@@ -57,7 +62,7 @@ a{color:var(--ac)}
 <button onclick="openAdd()">+ Add game</button>
 </header>
 <main id="grid"></main>
-<footer>Game data from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · Completion times from <a href="https://howlongtobeat.com" target="_blank" rel="noopener">HowLongToBeat</a> · <span id="ver">version ...</span></footer>
+<footer>Game data from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a> · Completion times from <a href="https://howlongtobeat.com" target="_blank" rel="noopener">HowLongToBeat</a> · Prices from <a href="https://store.steampowered.com" target="_blank" rel="noopener">Steam</a> · <span id="ver">version ...</span></footer>
 
 <dialog id="dlg">
 <div class="row"><input id="q" style="flex:1" placeholder="Search RAWG (e.g. Hollow Knight)" onkeydown="if(event.key==='Enter')doSearch()">
@@ -89,6 +94,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hrs=m=>{m=Math.round(m||0);const h=Math.floor(m/60),r=m%60;return h?(r?`${h}h ${r}m`:`${h}h`):`${r}m`};
 const hh=v=>v?(Number.isInteger(v)?v:v.toFixed(1))+"h":"–";
+const money=v=>"$"+Number(v||0).toFixed(2);
 async function api(u,m="GET",b){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
 async function load(){[games,events]=await Promise.all([api("/api/games"),api("/api/events")]);render()}
@@ -101,12 +107,27 @@ async function loadVersion(){
 }
 function render(){
  const f=$("filter").value.toLowerCase();
- $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join("");
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join("")+`<button class="tab ${tab==="stats"?"active":""}" onclick="tab='stats';render()">Stats</button>`;
  $("evBtn").style.display=tab==="wishlist"?"":"none";
+ if(tab==="stats"){renderStats();return}
  const list=games.filter(g=>g.status===tab&&(!f||g.title.toLowerCase().includes(f)));
  if(tab==="wishlist"){renderWishlist(list,f);return}
  $("grid").innerHTML=list.length?list.map(card).join(""):`<div class="empty">Nothing here yet.</div>`;
 }
+async function renderStats(){
+ $("grid").innerHTML=`<div class="empty">Loading stats...</div>`;
+ let s;try{s=await api("/api/stats")}catch(e){$("grid").innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
+ const tile=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+ const bars=(items,fv)=>{const mx=Math.max(1,...items.map(i=>i[1]));return items.length?items.map(([l,v])=>`<div class="bl"><span>${esc(l)}</span><div class="bar"><i style="width:${v/mx*100}%"></i></div><b>${fv(v)}</b></div>`).join(""):`<div class="meta">Nothing yet.</div>`};
+ const st=TABS.map(([k,l])=>[l,s.by_status[k]||0]);
+ const mo=s.months.map(m=>[m.month,m.minutes]);
+ const top=s.top_played.length?`<table class="tbl"><tr><th>Game</th><th>Played</th><th>Paid</th><th>Cost per hour</th></tr>${s.top_played.map(t=>`<tr><td>${esc(t.title)}</td><td>${hrs(t.minutes)}</td><td>${t.price?money(t.price):"–"}</td><td>${t.per_hour?money(t.per_hour):"–"}</td></tr>`).join("")}</table>`:`<div class="meta">Log some playtime on a game to see this.</div>`;
+ $("grid").innerHTML=`<div class="stats"><div class="tiles4">${tile(s.total,"Games tracked")}${tile(money(s.spent),"Spent on owned games")}${tile(money(s.avg_paid),"Average price paid")}${tile(money(s.savings),"Saved vs base price")}${tile(money(s.preorder_total),"Pre-orders committed")}${tile(hrs(s.total_minutes),"Total playtime")}${tile(hrs(s.last30_minutes),"Last 30 days")}${tile(hrs(s.backlog_minutes),"Est. left to clear backlog")}</div>
+ <h4>Games by list</h4>${bars(st,v=>v)}
+ <h4>Playtime by month</h4>${bars(mo,v=>hrs(v))}
+ <h4>Most played</h4>${top}
+ <h4>Platforms</h4>${bars(s.platforms,v=>v)}
+ <h4>Genres</h4>${bars(s.genres,v=>v)}</div>`}
 function renderWishlist(list,f){
  let h="";
  for(const e of events){
@@ -133,7 +154,7 @@ function card(g){
  return `<div class="card" onclick="cardClick(event,${g.id})"><div class="cover" style="background-image:url('${esc(g.cover)}')">
  <button class="star" onclick="toggleStar(${g.id},${g.priority?0:1})">${g.priority?"★":"☆"}</button></div>
  <div class="body"><div class="title">${esc(g.title)}</div>
- <div class="badges">${g.status==="preorder"?`<span class="badge pre">${esc(d||"TBA")}</span>`:""}${g.metacritic?`<span class="badge mc">${g.metacritic}</span>`:""}${g.hltb_main?`<span class="badge" title="HowLongToBeat main story">Beat ~${hh(g.hltb_main)}</span>`:""}${g.play_minutes?`<span class="badge pl" title="Your playtime">Played ${hrs(g.play_minutes)}</span>`:""}${g.platform?`<span class="badge">${esc(g.platform)}</span>`:""}${g.edition?`<span class="badge">${esc(g.edition)}</span>`:""}${g.price?`<span class="badge">$${Number(g.price).toFixed(2)}</span>`:""}</div>
+ <div class="badges">${g.status==="preorder"?`<span class="badge pre">${esc(d||"TBA")}</span>`:""}${g.metacritic?`<span class="badge mc">${g.metacritic}</span>`:""}${g.hltb_main?`<span class="badge" title="HowLongToBeat main story">Beat ~${hh(g.hltb_main)}</span>`:""}${g.play_minutes?`<span class="badge pl" title="Your playtime">Played ${hrs(g.play_minutes)}</span>`:""}${g.platform?`<span class="badge">${esc(g.platform)}</span>`:""}${g.edition?`<span class="badge">${esc(g.edition)}</span>`:""}${g.price?`<span class="badge" title="Price paid">${money(g.price)}</span>`:""}</div>
  <div class="meta">${esc(g.genres)}${g.status!=="preorder"&&d?" · "+esc(d):""}</div>
  <div class="actions">${btn}<button onclick="openEdit(${g.id})">Edit</button></div></div></div>`}
 function cardClick(e,id){if(e.target.closest("button"))return;openDetails(id)}
@@ -147,7 +168,8 @@ function renderDetails(g,ses,note){
  const id=g.id;
  const ev=events.find(e=>e.id===g.event_id);
  const st=(TABS.find(t=>t[0]===g.status)||["",g.status])[1];
- const rows=[["List",st],["Event",ev&&ev.name],["Released",g.released],["Pre-order date",g.preorder_date],["Price",g.price?"$"+Number(g.price).toFixed(2):""],["Edition",g.edition],["Your platform",g.platform],["Available on",g.platforms],["Genres",g.genres],["Metacritic",g.metacritic],["Added",fmt(g.added_at)],["Started",fmt(g.started_at)],["Completed",fmt(g.completed_at)],["Notes",g.notes]].filter(r=>r[1]);
+ const saved=g.price&&g.base_price&&g.base_price>g.price?money(g.base_price-g.price)+" below base price":"";
+ const rows=[["List",st],["Event",ev&&ev.name],["Released",g.released],["Pre-order date",g.preorder_date],["Price paid",g.price?money(g.price):""],["Base price",g.base_price?money(g.base_price):""],["Saved",saved],["Edition",g.edition],["Your platform",g.platform],["Available on",g.platforms],["Genres",g.genres],["Metacritic",g.metacritic],["Added",fmt(g.added_at)],["Started",fmt(g.started_at)],["Completed",fmt(g.completed_at)],["Notes",g.notes]].filter(r=>r[1]);
  const has=g.hltb_main||g.hltb_extra||g.hltb_completionist;
  const times=has?`<div class="tiles"><div class="tile"><b>${hh(g.hltb_main)}</b><span>Main story</span></div><div class="tile"><b>${hh(g.hltb_extra)}</b><span>Main + extras</span></div><div class="tile"><b>${hh(g.hltb_completionist)}</b><span>Completionist</span></div></div><div class="meta">From <a href="https://howlongtobeat.com${g.hltb_id?"/game/"+g.hltb_id:""}" target="_blank" rel="noopener">HowLongToBeat</a>${g.hltb_name?` (matched "${esc(g.hltb_name)}")`:""}</div>`:`<div class="meta">No completion times yet.${g.rawg_playtime?` RAWG average playtime: ${hh(g.rawg_playtime)}.`:""}</div>`;
  const target=(g.hltb_main||g.rawg_playtime||0)*60,mins=g.play_minutes||0,pct=target?Math.min(100,mins/target*100):0;
@@ -171,11 +193,19 @@ async function refreshHltb(id){
  let note="";
  try{const r=await api(`/api/games/${id}/hltb`,"POST");note=r.found?"Updated.":"No match found on HowLongToBeat."}catch(e){note=e.message}
  await load();openDetails(id,note)}
+async function getBase(id){
+ $("pNote").textContent="Looking up...";
+ try{const r=await api(`/api/games/${id}/price`,"POST");
+  if(!r.found){$("pNote").textContent="No match found (Steam/PC games only).";return}
+  if(!r.base){$("pNote").textContent=`Found "${r.name}" but no price is listed (free or unreleased).`;return}
+  $("ePr").value=r.base.toFixed(2);
+  $("pNote").textContent=`${r.store}: "${r.name}" base price ${money(r.base)}`+(r.current&&r.current<r.base?` (on sale now: ${money(r.current)})`:"")+". Not saved until you press Save."}
+ catch(e){$("pNote").textContent=e.message}}
 async function setStatus(id,s){await api("/api/games/"+id,"PATCH",{status:s});load()}
 async function toggleStar(id,p){await api("/api/games/"+id,"PATCH",{priority:p});load()}
 function evOptions(sel){return `<option value="">No event</option>`+events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join("")}
 function syncAdd(){$("addEvent").style.display=$("addStatus").value==="wishlist"?"":"none"}
-function openAdd(){$("addStatus").value=tab;$("addEvent").innerHTML=evOptions(null);syncAdd();$("results").innerHTML="";$("msg").textContent="";dlg.showModal();$("q").focus()}
+function openAdd(){$("addStatus").value=TABS.some(t=>t[0]===tab)?tab:"backlog";$("addEvent").innerHTML=evOptions(null);syncAdd();$("results").innerHTML="";$("msg").textContent="";dlg.showModal();$("q").focus()}
 async function doSearch(){
  $("msg").textContent="Searching...";
  try{found=await api("/api/search?q="+encodeURIComponent($("q").value));$("msg").textContent=found.length?"":"No results.";
@@ -200,8 +230,8 @@ function openEdit(id){
  <select id="eEv">${evOptions(g.event_id)}</select>
  <input id="eP" placeholder="Platform you own/plan" value="${esc(g.platform)}">
  <input id="eE" placeholder="Edition (e.g. Steelbook)" value="${esc(g.edition)}"></div>
- <div class="row"><label class="meta">Pre-order release <input type="date" id="eD" value="${esc(g.preorder_date)}"></label>
- <input id="ePr" type="number" step="0.01" placeholder="Price" value="${esc(g.price)}"></div>
+ <div class="row"><label class="meta">Pre-order release <input type="date" id="eD" value="${esc(g.preorder_date)}"></label></div>
+ <div class="row"><label class="meta">Price paid <input id="ePr" type="number" step="0.01" min="0" placeholder="0.00" value="${esc(g.price)}"></label><button onclick="getBase(${id})">Get base price</button><span id="pNote" class="meta" style="align-self:center">${g.base_price?"Base price on record: "+money(g.base_price):""}</span></div>
  <textarea id="eN" rows="3" style="width:100%" placeholder="Notes">${esc(g.notes)}</textarea>
  <div class="row"><button onclick="saveEdit(${id})">Save</button><button onclick="edit.close()">Cancel</button><span class="sp"></span><button onclick="del(${id})" style="color:#ff6b6b">Delete</button></div>`;
  edit.showModal()}
