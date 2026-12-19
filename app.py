@@ -3,6 +3,7 @@ from urllib.parse import quote
 import requests
 from flask import Flask, jsonify, request, render_template, send_from_directory, abort, Response
 import demo_art
+import hltb
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 COVER_DIR = os.path.join(DATA_DIR, "covers")
@@ -16,24 +17,38 @@ os.makedirs(COVER_DIR, exist_ok=True)
 
 app = Flask(__name__)
 
-# Fictional games for demo mode. All names and details are made up.
+# Fictional games for demo mode. All names, scores and times are made up.
 DEMO_GAMES = [
     dict(rawg_id=900001, title="Starfall Odyssey", released="2025-03-14", metacritic=88,
          platforms="PC, PlayStation 5, Xbox Series S/X", genres="RPG, Science Fiction",
+         hltb=(38, 62, 95),
          description="Captain a salvage ship across a dying galaxy. Trade with rival crews, upgrade your hull with scavenged parts, and uncover the secret behind the falling stars. Features a 40-hour campaign and drop-in co-op. (Fictional demo game.)"),
     dict(rawg_id=900002, title="Hollow Lantern", released="2024-09-05", metacritic=81,
          platforms="PC, Nintendo Switch", genres="Metroidvania, Indie",
+         hltb=(12, 17, 24),
          description="Explore a flooded cave city with a lantern that reveals hidden paths and banishes the shadows that guard them. Hand-painted art, tight platforming, and 12 optional boss fights. (Fictional demo game.)"),
     dict(rawg_id=900003, title="Chrono Drift GP", released="2027-02-20", metacritic=None,
          platforms="PlayStation 5, PC", genres="Racing, Arcade",
+         hltb=(8, 10, 15),
          description="Arcade racing where every lap rewinds time so you can race your own ghost. 24 tracks, a split-second rewind mechanic, and online time-attack leaderboards. (Fictional demo game.)"),
     dict(rawg_id=900004, title="Ember Kingdoms", released="2027-09-30", metacritic=None,
          platforms="PC, PlayStation 5", genres="Strategy, Fantasy",
+         hltb=(25, 40, 70),
          description="Rebuild a ruined realm one fire-lit settlement at a time. Balance food, morale and defense across five seasons while rival lords test your walls. (Fictional demo game.)"),
     dict(rawg_id=900005, title="Neon Harbor", released="2023-11-10", metacritic=79,
          platforms="PC, Xbox Series S/X", genres="Adventure, Cyberpunk",
+         hltb=(9, 12, 16),
          description="A rainy detective story set in a floating port city. Interview witnesses, follow neon trails, and decide who to trust before the tide turns. (Fictional demo game.)"),
 ]
+DEMO_SESSIONS = {
+    0: [("2026-12-10", 150, "Tutorial and first sector"), ("2026-12-14", 210, "Co-op night"), ("2026-12-17", 95, "")],
+    4: [("2026-11-02", 240, "Chapters 1-3"), ("2026-11-09", 300, "Solved the case")],
+}
+
+NEW_COLS = {
+    "event_id": "INTEGER", "hltb_id": "INTEGER", "hltb_name": "TEXT", "hltb_main": "REAL",
+    "hltb_extra": "REAL", "hltb_completionist": "REAL", "hltb_checked": "TEXT", "rawg_playtime": "REAL",
+}
 
 
 def db():
@@ -69,16 +84,22 @@ def init():
             notes TEXT,
             added_at TEXT,
             started_at TEXT,
-            completed_at TEXT,
-            event_id INTEGER)""")
+            completed_at TEXT)""")
         cols = [r[1] for r in c.execute("PRAGMA table_info(games)")]
-        if "event_id" not in cols:
-            c.execute("ALTER TABLE games ADD COLUMN event_id INTEGER")
+        for name, typ in NEW_COLS.items():
+            if name not in cols:
+                c.execute(f"ALTER TABLE games ADD COLUMN {name} {typ}")
         c.execute("""CREATE TABLE IF NOT EXISTS events(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             event_date TEXT,
             notes TEXT)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS sessions(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            game_id INTEGER NOT NULL,
+            played_on TEXT,
+            minutes INTEGER NOT NULL,
+            note TEXT)""")
         if DEMO:
             seed_demo(c)
 
@@ -98,13 +119,18 @@ def seed_demo(c):
     ]
     for i, status, x in plan:
         g = DEMO_GAMES[i]
-        c.execute("""INSERT INTO games(rawg_id,title,cover,released,platforms,genres,metacritic,description,
+        gid = c.execute("""INSERT INTO games(rawg_id,title,cover,released,platforms,genres,metacritic,description,
                   status,platform,preorder_date,price,edition,priority,notes,added_at,started_at,completed_at,event_id)
                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                  (g["rawg_id"], g["title"], demo_cover(g["title"], i), g["released"], g["platforms"],
-                   g["genres"], g["metacritic"], g["description"], status, x.get("platform"),
-                   x.get("preorder_date"), x.get("price"), x.get("edition"), x.get("priority", 0),
-                   x.get("notes"), ts, x.get("started_at"), x.get("completed_at"), x.get("event_id")))
+                        (g["rawg_id"], g["title"], demo_cover(g["title"], i), g["released"], g["platforms"],
+                         g["genres"], g["metacritic"], g["description"], status, x.get("platform"),
+                         x.get("preorder_date"), x.get("price"), x.get("edition"), x.get("priority", 0),
+                         x.get("notes"), ts, x.get("started_at"), x.get("completed_at"), x.get("event_id"))).lastrowid
+        m, e, comp = g["hltb"]
+        c.execute("UPDATE games SET hltb_name=?,hltb_main=?,hltb_extra=?,hltb_completionist=?,hltb_checked=? WHERE id=?",
+                  (g["title"], m, e, comp, ts, gid))
+        for day, mins, note in DEMO_SESSIONS.get(i, []):
+            c.execute("INSERT INTO sessions(game_id,played_on,minutes,note) VALUES(?,?,?,?)", (gid, day, mins, note))
 
 
 init()
@@ -136,6 +162,16 @@ def cache_cover(url):
     return "/covers/" + name
 
 
+def save_hltb(gid, info):
+    with db() as c:
+        if info:
+            c.execute("UPDATE games SET hltb_id=?,hltb_name=?,hltb_main=?,hltb_extra=?,hltb_completionist=?,hltb_checked=? WHERE id=?",
+                      (info["hltb_id"], info["hltb_name"], info["hltb_main"], info["hltb_extra"],
+                       info["hltb_completionist"], now(), gid))
+        else:
+            c.execute("UPDATE games SET hltb_checked=? WHERE id=?", (now(), gid))
+
+
 @app.route("/")
 def index():
     return render_template("index.html", demo=DEMO, has_key=bool(RAWG_KEY))
@@ -158,7 +194,7 @@ def search():
         out = []
         for i, g in enumerate(DEMO_GAMES):
             if q.lower() in g["title"].lower():
-                out.append({**g, "cover": demo_cover(g["title"], i)})
+                out.append({**{k: v for k, v in g.items() if k != "hltb"}, "cover": demo_cover(g["title"], i)})
         return jsonify(out)
     if not RAWG_KEY:
         return jsonify(error="RAWG_API_KEY is not set. Add it to .env and restart the container, or add games manually."), 400
@@ -182,7 +218,9 @@ def search():
 @app.route("/api/games")
 def list_games():
     with db() as c:
-        rows = c.execute("SELECT * FROM games ORDER BY priority DESC, "
+        rows = c.execute("SELECT games.*, "
+                         "(SELECT COALESCE(SUM(minutes),0) FROM sessions WHERE sessions.game_id=games.id) AS play_minutes "
+                         "FROM games ORDER BY priority DESC, "
                          "CASE WHEN status='preorder' THEN COALESCE(NULLIF(preorder_date,''), released, '9999') END, "
                          "title COLLATE NOCASE").fetchall()
     out = []
@@ -201,27 +239,32 @@ def add_game():
         abort(400)
     desc = d.get("description")
     rid = d.get("rawg_id")
+    rawg_playtime = None
     if rid and RAWG_KEY and not DEMO:
         try:
             r = requests.get(f"{RAWG}/games/{rid}", params={"key": RAWG_KEY}, timeout=15)
             if r.status_code == 200:
-                desc = r.json().get("description_raw")
+                j = r.json()
+                desc = j.get("description_raw")
+                rawg_playtime = j.get("playtime") or None
         except Exception:
             pass
     try:
         with db() as c:
             cur = c.execute(
                 """INSERT INTO games(rawg_id,title,cover,released,platforms,genres,metacritic,description,
-                status,platform,preorder_date,price,edition,priority,notes,added_at,started_at,event_id)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                status,platform,preorder_date,price,edition,priority,notes,added_at,started_at,event_id,rawg_playtime)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (rid, d["title"], cache_cover(d.get("cover")), d.get("released"), d.get("platforms"),
                  d.get("genres"), d.get("metacritic"), desc, status, d.get("platform"),
                  d.get("preorder_date"), d.get("price"), d.get("edition"), d.get("priority", 0),
                  d.get("notes"), now(), now() if status == "playing" else None,
-                 d.get("event_id") if status == "wishlist" else None))
+                 d.get("event_id") if status == "wishlist" else None, rawg_playtime))
             gid = cur.lastrowid
     except sqlite3.IntegrityError:
         return jsonify(error="Game already in your list"), 409
+    if not DEMO:
+        save_hltb(gid, hltb.lookup(d["title"]))
     return jsonify(id=gid), 201
 
 
@@ -249,7 +292,53 @@ def update_game(gid):
 @app.route("/api/games/<int:gid>", methods=["DELETE"])
 def delete_game(gid):
     with db() as c:
+        c.execute("DELETE FROM sessions WHERE game_id=?", (gid,))
         c.execute("DELETE FROM games WHERE id=?", (gid,))
+    return jsonify(ok=True)
+
+
+@app.route("/api/games/<int:gid>/hltb", methods=["POST"])
+def refresh_hltb(gid):
+    with db() as c:
+        row = c.execute("SELECT title, hltb_main, hltb_extra, hltb_completionist FROM games WHERE id=?", (gid,)).fetchone()
+    if not row:
+        abort(404)
+    if DEMO:
+        return jsonify(found=bool(row["hltb_main"]))
+    info = hltb.lookup(row["title"])
+    save_hltb(gid, info)
+    return jsonify(found=bool(info))
+
+
+@app.route("/api/games/<int:gid>/sessions")
+def list_sessions(gid):
+    with db() as c:
+        rows = c.execute("SELECT * FROM sessions WHERE game_id=? ORDER BY played_on DESC, id DESC", (gid,)).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/games/<int:gid>/sessions", methods=["POST"])
+def add_session(gid):
+    d = request.get_json(force=True)
+    try:
+        minutes = int(round(float(d.get("minutes", 0))))
+    except (TypeError, ValueError):
+        abort(400)
+    if minutes <= 0:
+        abort(400)
+    day = d.get("played_on") or datetime.date.today().isoformat()
+    with db() as c:
+        if not c.execute("SELECT 1 FROM games WHERE id=?", (gid,)).fetchone():
+            abort(404)
+        cur = c.execute("INSERT INTO sessions(game_id,played_on,minutes,note) VALUES(?,?,?,?)",
+                        (gid, day, minutes, (d.get("note") or "").strip() or None))
+    return jsonify(id=cur.lastrowid), 201
+
+
+@app.route("/api/sessions/<int:sid>", methods=["DELETE"])
+def delete_session(sid):
+    with db() as c:
+        c.execute("DELETE FROM sessions WHERE id=?", (sid,))
     return jsonify(ok=True)
 
 
