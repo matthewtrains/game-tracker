@@ -3,36 +3,40 @@
 <title>Game Tracker</title>
 <style>
 :root{--bg:#0f1115;--card:#181b22;--fg:#e8eaf0;--mut:#8b91a1;--ac:#5b8cff;--ok:#3ecf8e;--warn:#ffb020}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
-header{display:flex;gap:12px;align-items:center;padding:14px 20px;background:#13161c;position:sticky;top:0;z-index:5;flex-wrap:wrap}
-h1{font-size:18px;margin:0 12px 0 0}
-button,input,select,textarea{font:inherit;color:var(--fg);background:#222632;border:1px solid #2f3544;border-radius:8px;padding:7px 11px}
-button{cursor:pointer}button:hover{border-color:var(--ac)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:18px 28px;background:#13161c;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+h1{font-size:22px;margin:0 16px 0 0}
+#tabs{display:flex;gap:10px;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;color:var(--fg);background:#222632;border:1px solid #2f3544;border-radius:10px;padding:10px 16px;min-height:44px}
+button{cursor:pointer;transition:border-color .15s,background .15s}button:hover{border-color:var(--ac);background:#2a3040}
 .tab.active{background:var(--ac);border-color:var(--ac)}
-.tab span{opacity:.75;margin-left:4px}
+.tab span{opacity:.75;margin-left:8px}
 .sp{flex:1}
-#demo{background:var(--warn);color:#000;text-align:center;padding:6px;font-weight:600}
-main{padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
-.card{background:var(--card);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+#demo{background:var(--warn);color:#000;text-align:center;padding:8px;font-weight:600}
+main{padding:28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px}
+.card{background:var(--card);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 12px #0006}
 .cover{aspect-ratio:16/10;background:#222 center/cover no-repeat;position:relative}
-.cover .star{position:absolute;top:6px;right:6px;background:#000a;border:0;font-size:16px;padding:3px 8px}
-.body{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
-.title{font-weight:600}.meta{color:var(--mut);font-size:12.5px}
-.badge{display:inline-block;background:#222632;border-radius:6px;padding:1px 7px;font-size:12px;margin-right:4px}
+.cover .star{position:absolute;top:10px;right:10px;background:#000a;border:0;font-size:22px;padding:4px 12px;min-height:44px}
+.body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:12px;flex:1}
+.title{font-weight:600;font-size:18px}.meta{color:var(--mut);font-size:14px}
+.badges{display:flex;flex-wrap:wrap;gap:8px}
+.badge{display:inline-block;background:#222632;border-radius:8px;padding:4px 11px;font-size:13.5px}
 .badge.mc{background:var(--ok);color:#000}.badge.pre{background:var(--warn);color:#000}
-.actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto}
-.actions button{padding:4px 8px;font-size:12.5px}
-.sec{grid-column:1/-1;display:flex;align-items:center;gap:10px;border-bottom:1px solid #2f3544;padding:6px 0;margin-top:8px}
-.sec h2{margin:0;font-size:17px}.sec .none{grid-column:1/-1}
-dialog{background:var(--card);color:var(--fg);border:1px solid #2f3544;border-radius:14px;width:min(760px,94vw);padding:18px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.actions button{padding:9px 16px;font-size:14.5px;min-height:42px}
+.sec{grid-column:1/-1;display:flex;align-items:center;gap:16px;border-bottom:1px solid #2f3544;padding:12px 0;margin-top:20px}
+.sec h2{margin:0;font-size:22px}
+dialog{background:var(--card);color:var(--fg);border:1px solid #2f3544;border-radius:18px;width:min(880px,94vw);padding:28px}
 dialog::backdrop{background:#000a}
-.res{display:flex;gap:12px;padding:8px;border-radius:10px;align-items:center}.res:hover{background:#222632}
-.res img{width:110px;height:64px;object-fit:cover;border-radius:6px;background:#222}
-.res .info{flex:1}.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
-.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:60px}
-footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
+dialog h3{margin-top:0;font-size:20px}
+.res{display:flex;gap:18px;padding:14px;border-radius:12px;align-items:center}.res:hover{background:#222632}
+.res img{width:150px;height:86px;object-fit:cover;border-radius:10px;background:#222}
+.res .info{flex:1;display:flex;flex-direction:column;gap:4px}.row{display:flex;gap:12px;margin:16px 0;flex-wrap:wrap}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:80px 20px;font-size:17px}
+footer{text-align:center;color:var(--mut);font-size:13.5px;padding:32px}
 a{color:var(--ac)}
-.upd{background:var(--warn);color:#000;border-radius:6px;padding:1px 8px;margin-left:6px;font-weight:600}
+.upd{background:var(--warn);color:#000;border-radius:8px;padding:4px 12px;margin-left:10px;font-weight:600}
+@media(max-width:600px){header{padding:14px 16px}main{padding:16px;gap:20px;grid-template-columns:1fr}}
 </style></head><body>
 {% if demo %}<div id="demo">DEMO MODE: fictional games, nothing here is saved to your real library. Remove DEMO_MODE to switch back.</div>{% endif %}
 <header>
@@ -53,7 +57,7 @@ a{color:var(--ac)}
 <button onclick="doSearch()">Search</button><button onclick="dlg.close()">Close</button></div>
 <div id="msg" class="meta"></div>
 <div id="results" style="max-height:60vh;overflow:auto"></div>
-<hr style="border-color:#2f3544">
+<hr style="border-color:#2f3544;margin:20px 0">
 <div class="meta">Not found? Add manually:</div>
 <div class="row"><input id="mTitle" placeholder="Title" style="flex:1"><input id="mPlat" placeholder="Platform"><button onclick="addManual()">Add</button></div>
 </dialog>
@@ -84,7 +88,7 @@ async function loadVersion(){
 }
 function render(){
  const f=$("filter").value.toLowerCase();
- $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join(" ");
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join("");
  $("evBtn").style.display=tab==="wishlist"?"":"none";
  const list=games.filter(g=>g.status===tab&&(!f||g.title.toLowerCase().includes(f)));
  if(tab==="wishlist"){renderWishlist(list,f);return}
@@ -116,7 +120,7 @@ function card(g){
  return `<div class="card"><div class="cover" style="background-image:url('${esc(g.cover)}')">
  <button class="star" onclick="toggleStar(${g.id},${g.priority?0:1})">${g.priority?"★":"☆"}</button></div>
  <div class="body"><div class="title">${esc(g.title)}</div>
- <div>${g.status==="preorder"?`<span class="badge pre">${esc(d||"TBA")}</span>`:""}${g.metacritic?`<span class="badge mc">${g.metacritic}</span>`:""}${g.platform?`<span class="badge">${esc(g.platform)}</span>`:""}${g.edition?`<span class="badge">${esc(g.edition)}</span>`:""}${g.price?`<span class="badge">$${Number(g.price).toFixed(2)}</span>`:""}</div>
+ <div class="badges">${g.status==="preorder"?`<span class="badge pre">${esc(d||"TBA")}</span>`:""}${g.metacritic?`<span class="badge mc">${g.metacritic}</span>`:""}${g.platform?`<span class="badge">${esc(g.platform)}</span>`:""}${g.edition?`<span class="badge">${esc(g.edition)}</span>`:""}${g.price?`<span class="badge">$${Number(g.price).toFixed(2)}</span>`:""}</div>
  <div class="meta">${esc(g.genres)}${g.status!=="preorder"&&d?" · "+esc(d):""}</div>
  <div class="actions">${btn}<button onclick="openEdit(${g.id})">Edit</button></div></div></div>`}
 async function setStatus(id,s){await api("/api/games/"+id,"PATCH",{status:s});load()}
