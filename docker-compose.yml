@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     ports:
       - "5000:5000"
-    env_file:
-      - .env
+    environment:
+      RAWG_API_KEY: ${RAWG_API_KEY:-}
     volumes:
       - ./data:/data

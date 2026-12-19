@@ -8,6 +8,7 @@ DB_PATH = os.path.join(DATA_DIR, "games.db")
 RAWG_KEY = os.environ.get("RAWG_API_KEY", "").strip()
 RAWG = "https://api.rawg.io/api"
 STATUSES = {"backlog", "playing", "preorder", "completed"}
+PLACEHOLDER = "/static/placeholder.svg"
 os.makedirs(COVER_DIR, exist_ok=True)
 
 app = Flask(__name__)
@@ -53,7 +54,7 @@ def now():
 
 
 def cache_cover(url):
-    if not url:
+    if not url or not url.startswith("http"):
         return None
     name = hashlib.sha1(url.encode()).hexdigest() + ".jpg"
     path = os.path.join(COVER_DIR, name)
@@ -82,7 +83,7 @@ def covers(name):
 def search():
     q = request.args.get("q", "").strip()
     if not RAWG_KEY:
-        return jsonify(error="RAWG_API_KEY is not set. Add it to .env, or add games manually."), 400
+        return jsonify(error="RAWG_API_KEY is not set. Add it to .env and restart the container, or add games manually."), 400
     if not q:
         return jsonify([])
     r = requests.get(f"{RAWG}/games", params={"key": RAWG_KEY, "search": q, "page_size": 12,
@@ -92,7 +93,7 @@ def search():
     out = []
     for g in r.json().get("results", []):
         out.append({
-            "rawg_id": g["id"], "title": g["name"], "cover": g.get("background_image"),
+            "rawg_id": g["id"], "title": g["name"], "cover": g.get("background_image") or PLACEHOLDER,
             "released": g.get("released"), "metacritic": g.get("metacritic"),
             "platforms": ", ".join(p["platform"]["name"] for p in g.get("platforms") or []),
             "genres": ", ".join(x["name"] for x in g.get("genres") or []),
@@ -106,7 +107,12 @@ def list_games():
         rows = c.execute("SELECT * FROM games ORDER BY priority DESC, "
                          "CASE WHEN status='preorder' THEN COALESCE(NULLIF(preorder_date,''), released, '9999') END, "
                          "title COLLATE NOCASE").fetchall()
-    return jsonify([dict(r) for r in rows])
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["cover"] = d["cover"] or PLACEHOLDER
+        out.append(d)
+    return jsonify(out)
 
 
 @app.route("/api/games", methods=["POST"])
