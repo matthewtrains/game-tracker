@@ -14,7 +14,8 @@ button{cursor:pointer;transition:border-color .15s,background .15s}button:hover{
 .sp{flex:1}
 #demo{background:var(--warn);color:#000;text-align:center;padding:8px;font-weight:600}
 main{padding:28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px}
-.card{background:var(--card);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 12px #0006}
+.card{background:var(--card);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 12px #0006;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-4px);box-shadow:0 8px 24px #0009}
 .cover{aspect-ratio:16/10;background:#222 center/cover no-repeat;position:relative}
 .cover .star{position:absolute;top:10px;right:10px;background:#000a;border:0;font-size:22px;padding:4px 12px;min-height:44px}
 .body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:12px;flex:1}
@@ -28,7 +29,11 @@ main{padding:28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280
 .sec h2{margin:0;font-size:22px}
 dialog{background:var(--card);color:var(--fg);border:1px solid #2f3544;border-radius:18px;width:min(880px,94vw);padding:28px}
 dialog::backdrop{background:#000a}
-dialog h3{margin-top:0;font-size:20px}
+dialog h3{margin-top:0;font-size:22px}
+.hero{width:100%;aspect-ratio:16/8;border-radius:14px;background:#222 center/cover no-repeat;margin-bottom:18px}
+.desc{line-height:1.6;white-space:pre-wrap}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:10px 18px;margin:20px 0}
+.kv dt{color:var(--mut)}.kv dd{margin:0}
 .res{display:flex;gap:18px;padding:14px;border-radius:12px;align-items:center}.res:hover{background:#222632}
 .res img{width:150px;height:86px;object-fit:cover;border-radius:10px;background:#222}
 .res .info{flex:1;display:flex;flex-direction:column;gap:4px}.row{display:flex;gap:12px;margin:16px 0;flex-wrap:wrap}
@@ -36,7 +41,7 @@ dialog h3{margin-top:0;font-size:20px}
 footer{text-align:center;color:var(--mut);font-size:13.5px;padding:32px}
 a{color:var(--ac)}
 .upd{background:var(--warn);color:#000;border-radius:8px;padding:4px 12px;margin-left:10px;font-weight:600}
-@media(max-width:600px){header{padding:14px 16px}main{padding:16px;gap:20px;grid-template-columns:1fr}}
+@media(max-width:600px){header{padding:14px 16px}main{padding:16px;gap:20px;grid-template-columns:1fr}.kv{grid-template-columns:110px 1fr}}
 </style></head><body>
 {% if demo %}<div id="demo">DEMO MODE: fictional games, nothing here is saved to your real library. Remove DEMO_MODE to switch back.</div>{% endif %}
 <header>
@@ -61,6 +66,8 @@ a{color:var(--ac)}
 <div class="meta">Not found? Add manually:</div>
 <div class="row"><input id="mTitle" placeholder="Title" style="flex:1"><input id="mPlat" placeholder="Platform"><button onclick="addManual()">Add</button></div>
 </dialog>
+
+<dialog id="det"><div id="detBody"></div></dialog>
 
 <dialog id="edit"><div id="editBody"></div></dialog>
 
@@ -117,12 +124,21 @@ function card(g){
  if(g.status==="wishlist")btn=mv("preorder","Pre-order")+mv("backlog","Backlog");
  if(g.status==="completed")btn=mv("playing","Replay")+mv("backlog","Backlog");
  const d=g.status==="preorder"?(g.preorder_date||g.released):g.released;
- return `<div class="card"><div class="cover" style="background-image:url('${esc(g.cover)}')">
+ return `<div class="card" onclick="cardClick(event,${g.id})"><div class="cover" style="background-image:url('${esc(g.cover)}')">
  <button class="star" onclick="toggleStar(${g.id},${g.priority?0:1})">${g.priority?"★":"☆"}</button></div>
  <div class="body"><div class="title">${esc(g.title)}</div>
  <div class="badges">${g.status==="preorder"?`<span class="badge pre">${esc(d||"TBA")}</span>`:""}${g.metacritic?`<span class="badge mc">${g.metacritic}</span>`:""}${g.platform?`<span class="badge">${esc(g.platform)}</span>`:""}${g.edition?`<span class="badge">${esc(g.edition)}</span>`:""}${g.price?`<span class="badge">$${Number(g.price).toFixed(2)}</span>`:""}</div>
  <div class="meta">${esc(g.genres)}${g.status!=="preorder"&&d?" · "+esc(d):""}</div>
  <div class="actions">${btn}<button onclick="openEdit(${g.id})">Edit</button></div></div></div>`}
+function cardClick(e,id){if(e.target.closest("button"))return;openDetails(id)}
+function fmt(d){return d?String(d).slice(0,10):""}
+function openDetails(id){
+ const g=games.find(x=>x.id===id);if(!g)return;
+ const ev=events.find(e=>e.id===g.event_id);
+ const st=(TABS.find(t=>t[0]===g.status)||["",g.status])[1];
+ const rows=[["List",st],["Event",ev&&ev.name],["Released",g.released],["Pre-order date",g.preorder_date],["Price",g.price?"$"+Number(g.price).toFixed(2):""],["Edition",g.edition],["Your platform",g.platform],["Available on",g.platforms],["Genres",g.genres],["Metacritic",g.metacritic],["Added",fmt(g.added_at)],["Started",fmt(g.started_at)],["Completed",fmt(g.completed_at)],["Notes",g.notes]].filter(r=>r[1]);
+ $("detBody").innerHTML=`<div class="hero" style="background-image:url('${esc(g.cover)}')"></div><h3>${esc(g.title)}</h3>${g.description?`<p class="desc">${esc(g.description)}</p>`:""}<dl class="kv">${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl><div class="row"><button onclick="det.close();openEdit(${id})">Edit</button><span class="sp"></span><button onclick="det.close()">Close</button></div>`;
+ det.showModal()}
 async function setStatus(id,s){await api("/api/games/"+id,"PATCH",{status:s});load()}
 async function toggleStar(id,p){await api("/api/games/"+id,"PATCH",{priority:p});load()}
 function evOptions(sel){return `<option value="">No event</option>`+events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join("")}
@@ -170,6 +186,6 @@ async function saveEvent(){
  if(!b.name)return;
  if(editingEvent)await api("/api/events/"+editingEvent,"PATCH",b);else await api("/api/events","POST",b);
  evd.close();load()}
-const dlg=$("dlg"),edit=$("edit"),evd=$("evd");
+const dlg=$("dlg"),edit=$("edit"),evd=$("evd"),det=$("det");
 load();loadVersion();
 </script></body></html>

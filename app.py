@@ -1,8 +1,8 @@
 import os, sqlite3, hashlib, datetime
 from urllib.parse import quote
-from xml.sax.saxutils import escape
 import requests
 from flask import Flask, jsonify, request, render_template, send_from_directory, abort, Response
+import demo_art
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 COVER_DIR = os.path.join(DATA_DIR, "covers")
@@ -20,19 +20,19 @@ app = Flask(__name__)
 DEMO_GAMES = [
     dict(rawg_id=900001, title="Starfall Odyssey", released="2025-03-14", metacritic=88,
          platforms="PC, PlayStation 5, Xbox Series S/X", genres="RPG, Science Fiction",
-         description="Captain a salvage ship across a dying galaxy, trade with rival crews and uncover the secret behind the falling stars. (Fictional demo game.)"),
+         description="Captain a salvage ship across a dying galaxy. Trade with rival crews, upgrade your hull with scavenged parts, and uncover the secret behind the falling stars. Features a 40-hour campaign and drop-in co-op. (Fictional demo game.)"),
     dict(rawg_id=900002, title="Hollow Lantern", released="2024-09-05", metacritic=81,
          platforms="PC, Nintendo Switch", genres="Metroidvania, Indie",
-         description="Explore a flooded cave city with a lantern that reveals hidden paths. (Fictional demo game.)"),
+         description="Explore a flooded cave city with a lantern that reveals hidden paths and banishes the shadows that guard them. Hand-painted art, tight platforming, and 12 optional boss fights. (Fictional demo game.)"),
     dict(rawg_id=900003, title="Chrono Drift GP", released="2027-02-20", metacritic=None,
          platforms="PlayStation 5, PC", genres="Racing, Arcade",
-         description="Arcade racing where every lap rewinds time so you can race your own ghost. (Fictional demo game.)"),
+         description="Arcade racing where every lap rewinds time so you can race your own ghost. 24 tracks, a split-second rewind mechanic, and online time-attack leaderboards. (Fictional demo game.)"),
     dict(rawg_id=900004, title="Ember Kingdoms", released="2027-09-30", metacritic=None,
          platforms="PC, PlayStation 5", genres="Strategy, Fantasy",
-         description="Rebuild a ruined realm one fire-lit settlement at a time. (Fictional demo game.)"),
+         description="Rebuild a ruined realm one fire-lit settlement at a time. Balance food, morale and defense across five seasons while rival lords test your walls. (Fictional demo game.)"),
     dict(rawg_id=900005, title="Neon Harbor", released="2023-11-10", metacritic=79,
          platforms="PC, Xbox Series S/X", genres="Adventure, Cyberpunk",
-         description="A rainy detective story set in a floating port city. (Fictional demo game.)"),
+         description="A rainy detective story set in a floating port city. Interview witnesses, follow neon trails, and decide who to trust before the tide turns. (Fictional demo game.)"),
 ]
 
 
@@ -148,16 +148,7 @@ def covers(name):
 
 @app.route("/demo-cover/<int:i>.svg")
 def demo_cover_svg(i):
-    title = escape(request.args.get("t", "Demo Game")[:40])
-    hue = (i * 67 + 200) % 360
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">'
-           f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
-           f'<stop offset="0" stop-color="hsl({hue},60%,35%)"/><stop offset="1" stop-color="hsl({(hue+60)%360},70%,15%)"/>'
-           f'</linearGradient></defs><rect width="640" height="400" fill="url(#g)"/>'
-           f'<text x="320" y="210" font-family="sans-serif" font-size="38" font-weight="bold" fill="#fff" '
-           f'text-anchor="middle">{title}</text>'
-           f'<text x="320" y="250" font-family="sans-serif" font-size="16" fill="#ffffffaa" text-anchor="middle">DEMO COVER</text></svg>')
-    return Response(svg, mimetype="image/svg+xml")
+    return Response(demo_art.render(i, request.args.get("t", "Demo Game")), mimetype="image/svg+xml")
 
 
 @app.route("/api/search")
