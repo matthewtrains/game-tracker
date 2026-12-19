@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game Tracker</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--fg:#e8eaf0;--mut:#8b91a1;--ac:#5b8cff;--ok:#3ecf8e;--warn:#ffb020}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:14px 20px;background:#13161c;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+h1{font-size:18px;margin:0 12px 0 0}
+button,input,select,textarea{font:inherit;color:var(--fg);background:#222632;border:1px solid #2f3544;border-radius:8px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}
+.tab.active{background:var(--ac);border-color:var(--ac)}
+.tab span{opacity:.75;margin-left:4px}
+.sp{flex:1}
+main{padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.card{background:var(--card);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.cover{aspect-ratio:16/10;background:#222 center/cover no-repeat;position:relative}
+.cover .star{position:absolute;top:6px;right:6px;background:#000a;border:0;font-size:16px;padding:3px 8px}
+.body{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.title{font-weight:600}.meta{color:var(--mut);font-size:12.5px}
+.badge{display:inline-block;background:#222632;border-radius:6px;padding:1px 7px;font-size:12px;margin-right:4px}
+.badge.mc{background:var(--ok);color:#000}.badge.pre{background:var(--warn);color:#000}
+.actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto}
+.actions button{padding:4px 8px;font-size:12.5px}
+dialog{background:var(--card);color:var(--fg);border:1px solid #2f3544;border-radius:14px;width:min(760px,94vw);padding:18px}
+dialog::backdrop{background:#000a}
+.res{display:flex;gap:12px;padding:8px;border-radius:10px;align-items:center}.res:hover{background:#222632}
+.res img{width:110px;height:64px;object-fit:cover;border-radius:6px;background:#222}
+.res .info{flex:1}.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:60px}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
+a{color:var(--ac)}
+</style></head><body>
+<header>
+<h1>Game Tracker</h1>
+<div id="tabs"></div>
+<span class="sp"></span>
+<input id="filter" placeholder="Filter..." oninput="render()">
+<button onclick="openAdd()">+ Add game</button>
+</header>
+<main id="grid"></main>
+<footer>Game data from <a href="https://rawg.io" target="_blank" rel="noopener">RAWG</a></footer>
+
+<dialog id="dlg">
+<div class="row"><input id="q" style="flex:1" placeholder="Search RAWG (e.g. Hollow Knight)" onkeydown="if(event.key==='Enter')doSearch()">
+<select id="addStatus"><option value="backlog">Backlog</option><option value="playing">Now Playing</option><option value="preorder">Pre-order</option><option value="completed">Completed</option></select>
+<button onclick="doSearch()">Search</button><button onclick="dlg.close()">Close</button></div>
+<div id="msg" class="meta"></div>
+<div id="results" style="max-height:60vh;overflow:auto"></div>
+<hr style="border-color:#2f3544">
+<div class="meta">Not found? Add manually:</div>
+<div class="row"><input id="mTitle" placeholder="Title" style="flex:1"><input id="mPlat" placeholder="Platform"><button onclick="addManual()">Add</button></div>
+</dialog>
+
+<dialog id="edit"><div id="editBody"></div></dialog>
+
+<script>
+const TABS=[["playing","Now Playing"],["backlog","Backlog"],["preorder","Pre-orders"],["completed","Completed"]];
+let games=[],tab="backlog",found=[];
+const $=id=>document.getElementById(id);
+const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(u,m="GET",b){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
+async function load(){games=await api("/api/games");render()}
+function render(){
+ const f=$("filter").value.toLowerCase();
+ $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join(" ");
+ const list=games.filter(g=>g.status===tab&&(!f||g.title.toLowerCase().includes(f)));
+ $("grid").innerHTML=list.length?list.map(card).join(""):`<div class="empty">Nothing here yet.</div>`;
+}
+function card(g){
+ const mv=(s,l)=>`<button onclick="setStatus(${g.id},'${s}')">${l}</button>`;
+ let btn="";
+ if(g.status==="backlog")btn=mv("playing","Play")+mv("preorder","Pre-order");
+ if(g.status==="playing")btn=mv("completed","Done")+mv("backlog","Backlog");
+ if(g.status==="preorder")btn=mv("backlog","Released");
+ if(g.status==="completed")btn=mv("playing","Replay")+mv("backlog","Backlog");
+ const d=g.status==="preorder"?(g.preorder_date||g.released):g.released;
+ return `<div class="card"><div class="cover" style="background-image:url('${esc(g.cover)}')">
+ <button class="star" onclick="toggleStar(${g.id},${g.priority?0:1})">${g.priority?"★":"☆"}</button></div>
+ <div class="body"><div class="title">${esc(g.title)}</div>
+ <div>${g.status==="preorder"?`<span class="badge pre">${esc(d||"TBA")}</span>`:""}${g.metacritic?`<span class="badge mc">${g.metacritic}</span>`:""}${g.platform?`<span class="badge">${esc(g.platform)}</span>`:""}${g.edition?`<span class="badge">${esc(g.edition)}</span>`:""}${g.price?`<span class="badge">$${Number(g.price).toFixed(2)}</span>`:""}</div>
+ <div class="meta">${esc(g.genres)}${g.status!=="preorder"&&d?" · "+esc(d):""}</div>
+ <div class="actions">${btn}<button onclick="openEdit(${g.id})">Edit</button></div></div></div>`}
+async function setStatus(id,s){await api("/api/games/"+id,"PATCH",{status:s});load()}
+async function toggleStar(id,p){await api("/api/games/"+id,"PATCH",{priority:p});load()}
+function openAdd(){$("addStatus").value=tab;$("results").innerHTML="";$("msg").textContent="";dlg.showModal();$("q").focus()}
+async function doSearch(){
+ $("msg").textContent="Searching...";
+ try{found=await api("/api/search?q="+encodeURIComponent($("q").value));$("msg").textContent=found.length?"":"No results.";
+ $("results").innerHTML=found.map((r,i)=>`<div class="res"><img src="${esc(r.cover)}" loading="lazy"><div class="info"><b>${esc(r.title)}</b><div class="meta">${esc(r.released||"TBA")} · ${esc(r.genres)}</div><div class="meta">${esc(r.platforms)}</div></div><button onclick="addFound(${i})">Add</button></div>`).join("")}
+ catch(e){$("msg").textContent=e.message}
+}
+async function addFound(i){
+ const r=found[i],status=$("addStatus").value;
+ try{await api("/api/games","POST",{...r,status});$("msg").textContent="Added "+r.title;load()}catch(e){$("msg").textContent=e.message}
+}
+async function addManual(){
+ const t=$("mTitle").value.trim();if(!t)return;
+ await api("/api/games","POST",{title:t,platform:$("mPlat").value,status:$("addStatus").value});
+ $("mTitle").value="";$("msg").textContent="Added "+t;load()}
+function openEdit(id){
+ const g=games.find(x=>x.id===id);
+ $("editBody").innerHTML=`<h3>${esc(g.title)}</h3><p class="meta">${esc((g.description||"").slice(0,500))}</p>
+ <div class="row"><select id="eS">${TABS.map(([k,l])=>`<option value="${k}" ${k===g.status?"selected":""}>${l}</option>`).join("")}</select>
+ <input id="eP" placeholder="Platform you own/plan" value="${esc(g.platform)}">
+ <input id="eE" placeholder="Edition (e.g. Steelbook)" value="${esc(g.edition)}"></div>
+ <div class="row"><label class="meta">Pre-order release <input type="date" id="eD" value="${esc(g.preorder_date)}"></label>
+ <input id="ePr" type="number" step="0.01" placeholder="Price" value="${esc(g.price)}"></div>
+ <textarea id="eN" rows="3" style="width:100%" placeholder="Notes">${esc(g.notes)}</textarea>
+ <div class="row"><button onclick="saveEdit(${id})">Save</button><button onclick="edit.close()">Cancel</button><span class="sp"></span><button onclick="del(${id})" style="color:#ff6b6b">Delete</button></div>`;
+ edit.showModal()}
+async function saveEdit(id){
+ await api("/api/games/"+id,"PATCH",{status:$("eS").value,platform:$("eP").value,edition:$("eE").value,preorder_date:$("eD").value,price:$("ePr").value||null,notes:$("eN").value});
+ edit.close();load()}
+async function del(id){if(confirm("Delete this game?")){await api("/api/games/"+id,"DELETE");edit.close();load()}}
+const dlg=$("dlg"),edit=$("edit");
+load();
+</script></body></html>
