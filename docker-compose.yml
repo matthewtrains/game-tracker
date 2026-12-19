@@ -9,5 +9,6 @@ services:
       - "5000:5000"
     environment:
       RAWG_API_KEY: ${RAWG_API_KEY:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
     volumes:
       - ./data:/data

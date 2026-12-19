@@ -11,6 +11,7 @@ button{cursor:pointer}button:hover{border-color:var(--ac)}
 .tab.active{background:var(--ac);border-color:var(--ac)}
 .tab span{opacity:.75;margin-left:4px}
 .sp{flex:1}
+#demo{background:var(--warn);color:#000;text-align:center;padding:6px;font-weight:600}
 main{padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
 .card{background:var(--card);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 .cover{aspect-ratio:16/10;background:#222 center/cover no-repeat;position:relative}
@@ -21,6 +22,8 @@ main{padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210
 .badge.mc{background:var(--ok);color:#000}.badge.pre{background:var(--warn);color:#000}
 .actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto}
 .actions button{padding:4px 8px;font-size:12.5px}
+.sec{grid-column:1/-1;display:flex;align-items:center;gap:10px;border-bottom:1px solid #2f3544;padding:6px 0;margin-top:8px}
+.sec h2{margin:0;font-size:17px}.sec .none{grid-column:1/-1}
 dialog{background:var(--card);color:var(--fg);border:1px solid #2f3544;border-radius:14px;width:min(760px,94vw);padding:18px}
 dialog::backdrop{background:#000a}
 .res{display:flex;gap:12px;padding:8px;border-radius:10px;align-items:center}.res:hover{background:#222632}
@@ -30,11 +33,13 @@ dialog::backdrop{background:#000a}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
 a{color:var(--ac)}
 </style></head><body>
+{% if demo %}<div id="demo">DEMO MODE: fictional games, nothing here is saved to your real library. Remove DEMO_MODE to switch back.</div>{% endif %}
 <header>
 <h1>Game Tracker</h1>
 <div id="tabs"></div>
 <span class="sp"></span>
 <input id="filter" placeholder="Filter..." oninput="render()">
+<button id="evBtn" onclick="openEvent()" style="display:none">+ Event</button>
 <button onclick="openAdd()">+ Add game</button>
 </header>
 <main id="grid"></main>
@@ -42,7 +47,8 @@ a{color:var(--ac)}
 
 <dialog id="dlg">
 <div class="row"><input id="q" style="flex:1" placeholder="Search RAWG (e.g. Hollow Knight)" onkeydown="if(event.key==='Enter')doSearch()">
-<select id="addStatus"><option value="backlog">Backlog</option><option value="playing">Now Playing</option><option value="preorder">Pre-order</option><option value="completed">Completed</option></select>
+<select id="addStatus" onchange="syncAdd()"><option value="backlog">Backlog</option><option value="playing">Now Playing</option><option value="preorder">Pre-order</option><option value="wishlist">Wishlist</option><option value="completed">Completed</option></select>
+<select id="addEvent"></select>
 <button onclick="doSearch()">Search</button><button onclick="dlg.close()">Close</button></div>
 <div id="msg" class="meta"></div>
 <div id="results" style="max-height:60vh;overflow:auto"></div>
@@ -53,19 +59,42 @@ a{color:var(--ac)}
 
 <dialog id="edit"><div id="editBody"></div></dialog>
 
+<dialog id="evd">
+<h3 id="evTitle">Event</h3>
+<div class="row"><input id="evName" placeholder="Event name (e.g. Summer Game Fest)" style="flex:1"><input id="evDate" type="date"></div>
+<textarea id="evNotes" rows="3" style="width:100%" placeholder="Notes"></textarea>
+<div class="row"><button onclick="saveEvent()">Save</button><button onclick="evd.close()">Cancel</button></div>
+</dialog>
+
 <script>
-const TABS=[["playing","Now Playing"],["backlog","Backlog"],["preorder","Pre-orders"],["completed","Completed"]];
-let games=[],tab="backlog",found=[];
+const TABS=[["playing","Now Playing"],["backlog","Backlog"],["preorder","Pre-orders"],["wishlist","Wishlist"],["completed","Completed"]];
+let games=[],events=[],tab="backlog",found=[],editingEvent=null;
 const $=id=>document.getElementById(id);
 const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(u,m="GET",b){const r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
-async function load(){games=await api("/api/games");render()}
+async function load(){[games,events]=await Promise.all([api("/api/games"),api("/api/events")]);render()}
 function render(){
  const f=$("filter").value.toLowerCase();
  $("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===tab?"active":""}" onclick="tab='${k}';render()">${l}<span>${games.filter(g=>g.status===k).length}</span></button>`).join(" ");
+ $("evBtn").style.display=tab==="wishlist"?"":"none";
  const list=games.filter(g=>g.status===tab&&(!f||g.title.toLowerCase().includes(f)));
+ if(tab==="wishlist"){renderWishlist(list,f);return}
  $("grid").innerHTML=list.length?list.map(card).join(""):`<div class="empty">Nothing here yet.</div>`;
+}
+function renderWishlist(list,f){
+ let h="";
+ for(const e of events){
+  const gs=list.filter(g=>g.event_id===e.id);
+  if(f&&!gs.length)continue;
+  h+=`<div class="sec"><h2>${esc(e.name)}</h2><span class="meta">${esc(e.event_date||"Date TBA")}</span><span class="sp"></span><button onclick="openEvent(${e.id})">Edit event</button></div>`;
+  if(e.notes)h+=`<div class="meta" style="grid-column:1/-1">${esc(e.notes)}</div>`;
+  h+=gs.length?gs.map(card).join(""):`<div class="meta" style="grid-column:1/-1">No games yet. Use + Add game and pick this event.</div>`;
+ }
+ const ids=new Set(events.map(e=>e.id));
+ const un=list.filter(g=>!ids.has(g.event_id));
+ if(un.length)h+=`<div class="sec"><h2>No event</h2></div>`+un.map(card).join("");
+ $("grid").innerHTML=h||`<div class="empty">No wishlist yet. Create an event with + Event, then add games to it.</div>`;
 }
 function card(g){
  const mv=(s,l)=>`<button onclick="setStatus(${g.id},'${s}')">${l}</button>`;
@@ -73,6 +102,7 @@ function card(g){
  if(g.status==="backlog")btn=mv("playing","Play")+mv("preorder","Pre-order");
  if(g.status==="playing")btn=mv("completed","Done")+mv("backlog","Backlog");
  if(g.status==="preorder")btn=mv("backlog","Released");
+ if(g.status==="wishlist")btn=mv("preorder","Pre-order")+mv("backlog","Backlog");
  if(g.status==="completed")btn=mv("playing","Replay")+mv("backlog","Backlog");
  const d=g.status==="preorder"?(g.preorder_date||g.released):g.released;
  return `<div class="card"><div class="cover" style="background-image:url('${esc(g.cover)}')">
@@ -83,25 +113,29 @@ function card(g){
  <div class="actions">${btn}<button onclick="openEdit(${g.id})">Edit</button></div></div></div>`}
 async function setStatus(id,s){await api("/api/games/"+id,"PATCH",{status:s});load()}
 async function toggleStar(id,p){await api("/api/games/"+id,"PATCH",{priority:p});load()}
-function openAdd(){$("addStatus").value=tab;$("results").innerHTML="";$("msg").textContent="";dlg.showModal();$("q").focus()}
+function evOptions(sel){return `<option value="">No event</option>`+events.map(e=>`<option value="${e.id}" ${e.id===sel?"selected":""}>${esc(e.name)}</option>`).join("")}
+function syncAdd(){$("addEvent").style.display=$("addStatus").value==="wishlist"?"":"none"}
+function openAdd(){$("addStatus").value=tab;$("addEvent").innerHTML=evOptions(null);syncAdd();$("results").innerHTML="";$("msg").textContent="";dlg.showModal();$("q").focus()}
 async function doSearch(){
  $("msg").textContent="Searching...";
  try{found=await api("/api/search?q="+encodeURIComponent($("q").value));$("msg").textContent=found.length?"":"No results.";
  $("results").innerHTML=found.map((r,i)=>`<div class="res"><img src="${esc(r.cover)}" loading="lazy"><div class="info"><b>${esc(r.title)}</b><div class="meta">${esc(r.released||"TBA")} · ${esc(r.genres)}</div><div class="meta">${esc(r.platforms)}</div></div><button onclick="addFound(${i})">Add</button></div>`).join("")}
  catch(e){$("msg").textContent=e.message}
 }
+function addCtx(){return {status:$("addStatus").value,event_id:$("addEvent").value?Number($("addEvent").value):null}}
 async function addFound(i){
- const r=found[i],status=$("addStatus").value;
- try{await api("/api/games","POST",{...r,status});$("msg").textContent="Added "+r.title;load()}catch(e){$("msg").textContent=e.message}
+ const r=found[i];
+ try{await api("/api/games","POST",{...r,...addCtx()});$("msg").textContent="Added "+r.title;load()}catch(e){$("msg").textContent=e.message}
 }
 async function addManual(){
  const t=$("mTitle").value.trim();if(!t)return;
- await api("/api/games","POST",{title:t,platform:$("mPlat").value,status:$("addStatus").value});
+ await api("/api/games","POST",{title:t,platform:$("mPlat").value,...addCtx()});
  $("mTitle").value="";$("msg").textContent="Added "+t;load()}
 function openEdit(id){
  const g=games.find(x=>x.id===id);
  $("editBody").innerHTML=`<h3>${esc(g.title)}</h3><p class="meta">${esc((g.description||"").slice(0,500))}</p>
  <div class="row"><select id="eS">${TABS.map(([k,l])=>`<option value="${k}" ${k===g.status?"selected":""}>${l}</option>`).join("")}</select>
+ <select id="eEv">${evOptions(g.event_id)}</select>
  <input id="eP" placeholder="Platform you own/plan" value="${esc(g.platform)}">
  <input id="eE" placeholder="Edition (e.g. Steelbook)" value="${esc(g.edition)}"></div>
  <div class="row"><label class="meta">Pre-order release <input type="date" id="eD" value="${esc(g.preorder_date)}"></label>
@@ -110,9 +144,20 @@ function openEdit(id){
  <div class="row"><button onclick="saveEdit(${id})">Save</button><button onclick="edit.close()">Cancel</button><span class="sp"></span><button onclick="del(${id})" style="color:#ff6b6b">Delete</button></div>`;
  edit.showModal()}
 async function saveEdit(id){
- await api("/api/games/"+id,"PATCH",{status:$("eS").value,platform:$("eP").value,edition:$("eE").value,preorder_date:$("eD").value,price:$("ePr").value||null,notes:$("eN").value});
+ const s=$("eS").value;
+ await api("/api/games/"+id,"PATCH",{status:s,event_id:s==="wishlist"&&$("eEv").value?Number($("eEv").value):null,platform:$("eP").value,edition:$("eE").value,preorder_date:$("eD").value,price:$("ePr").value||null,notes:$("eN").value});
  edit.close();load()}
 async function del(id){if(confirm("Delete this game?")){await api("/api/games/"+id,"DELETE");edit.close();load()}}
-const dlg=$("dlg"),edit=$("edit");
+function openEvent(id){
+ editingEvent=id||null;const e=events.find(x=>x.id===id)||{};
+ $("evTitle").textContent=id?"Edit event":"New event";
+ $("evName").value=e.name||"";$("evDate").value=e.event_date||"";$("evNotes").value=e.notes||"";
+ evd.showModal()}
+async function saveEvent(){
+ const b={name:$("evName").value.trim(),event_date:$("evDate").value,notes:$("evNotes").value};
+ if(!b.name)return;
+ if(editingEvent)await api("/api/events/"+editingEvent,"PATCH",b);else await api("/api/events","POST",b);
+ evd.close();load()}
+const dlg=$("dlg"),edit=$("edit"),evd=$("evd");
 load();
 </script></body></html>
