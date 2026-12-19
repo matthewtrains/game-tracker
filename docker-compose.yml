@@ -1,6 +1,8 @@
 services:
   game-tracker:
-    build: .
+    image: ghcr.io/matthewtrains/game-tracker:latest
+    # To build locally instead, comment out 'image' and uncomment:
+    # build: .
     container_name: game-tracker
     restart: unless-stopped
     ports:
